@@ -3,7 +3,7 @@
 <head>
 <base target="_top">
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>ชาอาโก cha ar ko</title>
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#50754a">
@@ -19,6 +19,9 @@
 :root{--g:#50754a;--d:#2a4426;--bg:#f6f8f4;--mu:#5f6b5b;--red:#b3261e;--shadow:0 12px 30px rgba(42,68,38,.10),0 2px 6px rgba(42,68,38,.06);
 --hero:radial-gradient(120% 70% at 20% 0%,#86ab74 0%,transparent 60%),linear-gradient(165deg,#5d8753 0%,#3c6238 60%,#2a4a28 100%)}
 *{box-sizing:border-box}
+/* เจ้าของโปรเจกต์ขอ: มือถือซูมไม่ได้ (แตะรัว ๆ หรือถ่างนิ้ว) คอมซูมได้ปกติ และช่องกรอกต้องไม่เล็กกว่า 16px ไม่งั้น iPhone ซูมเอง */
+@media (hover:none) and (pointer:coarse){html,html *{touch-action:pan-x pan-y}}
+html{-webkit-text-size-adjust:100%}
 html,body{margin:0;background:var(--bg);color:#1f2a1d;font-family:Prompt,system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
 h1,h2,h3,p{margin:0}h1,h2,h3{font-weight:600;color:var(--d)}h2{font-size:17px}h3{font-size:15px}
 button,input{font:inherit;color:inherit}
@@ -223,6 +226,8 @@ function toast(title,sub,bad,onclick){var t=document.createElement('button');t.c
 function fail(e){var m=(e&&e.message)||String(e);toast('ทำไม่สำเร็จ',m.replace(/^Error:\s*/,''),true);
  if(OWNER&&m.indexOf('เข้าสู่ระบบเจ้าของ')>=0){leaveOwner();login()}}
 function busy(btn,on){if(btn)btn.disabled=on}
+/* iPhone ไม่สนใจ user-scalable จึงต้องกันถ่างนิ้วเองด้วย (คอมไม่มี ontouchstart) */
+if('ontouchstart' in window)['gesturestart','gesturechange'].forEach(function(n){document.addEventListener(n,function(e){e.preventDefault()},{passive:false})});
 document.addEventListener('pointerdown',function(e){var b=e.target.closest('.press');if(!b||b.disabled)return;var r=b.getBoundingClientRect(),s=Math.max(r.width,r.height),d=document.createElement('span');d.className='rip';
  d.style.cssText='width:'+s+'px;height:'+s+'px;left:'+(e.clientX-r.left-s/2)+'px;top:'+(e.clientY-r.top-s/2)+'px';b.appendChild(d);setTimeout(function(){d.remove()},600)});
 
