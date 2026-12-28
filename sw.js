@@ -1,5 +1,5 @@
 /* เก็บเฉพาะหน้าจอของแอปไว้เปิดตอนเน็ตหลุด ไม่เก็บข้อมูลร้าน */
-const CACHE = 'arko-7ebb8f0fee';
+const CACHE = 'arko-3fee1d1292';
 const FILES = ['./', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 self.addEventListener('install', e => {
   self.skipWaiting();
