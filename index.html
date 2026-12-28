@@ -117,6 +117,9 @@ a{color:var(--d)}
 .slip footer{border-top:2px solid var(--d);margin-top:12px;padding-top:12px;display:flex;justify-content:space-between;align-items:baseline;gap:8px;color:var(--d)}
 .slip footer b{font-size:34px;font-weight:600;line-height:1.1}
 .link{min-height:44px;color:var(--d);text-decoration:underline;text-underline-offset:4px;font-size:15px}
+/* เปิดหน้าต่างทับอยู่ ห้ามหน้าหลังเลื่อนตาม ไม่งั้นหน้าต่างจะดูเหมือนค้าง */
+#layer>*{overscroll-behavior:contain}
+@media (hover:none) and (pointer:coarse){html:has(#layer>:not(.toast):not(.panel)){overflow:hidden}}
 .sheet{position:fixed;inset:0;background:var(--bg);z-index:20;overflow:auto}
 .pline{display:grid;grid-template-columns:minmax(0,1fr) 112px;gap:8px;padding:10px 0;border-top:1px solid #e3eadf}
 .pline .qty{width:100%;text-align:left;padding:0 12px;font-size:16px}.pline .amt{text-align:right}.pline .nt{grid-column:1/-1;height:40px;font-size:16px}
@@ -255,6 +258,11 @@ function forget(){MEM={}}
 function mem(fn,date){var k=[fn,ME,date||''].join('|');return MEM[k]||(MEM[k]={at:0,wait:null,v:null})}
 function grab(fn,date,age){var e=mem(fn,date),t=Date.now();if(e.wait)return e.wait;if(e.at&&t-e.at<(age||0))return Promise.resolve(e.v);
  return e.wait=run.apply(null,date?[fn,ME,date]:[fn,ME]).then(function(v){e.v=v;e.at=t;e.wait=null;return v},function(x){e.wait=null;throw x})}
+/* ข้อมูลใหม่จากเบื้องหลังต้องรอให้นิ้วปล่อยและหน้าหยุดเลื่อนก่อนจึงวาด ถ้าวาดทับตอนนิ้วแตะอยู่ iPhone จะหยุดเลื่อนทันที ใช้ .then(still) ก่อนวาดเสมอ */
+var FINGER=0,SCROLLED=0;
+['touchstart','touchmove','touchend','touchcancel'].forEach(function(n){document.addEventListener(n,function(e){FINGER=e.touches.length?Date.now():0},{passive:true,capture:true})});
+document.addEventListener('scroll',function(){SCROLLED=Date.now()},{passive:true,capture:true});
+function still(v){return new Promise(function(ok){(function look(){var t=Date.now();if(t-FINGER<3000||t-SCROLLED<200)setTimeout(look,100);else ok(v)})()})}
 function warm(){var t=today();[['getStock'],['getBills'],['getDay',t],['getCups',t]].forEach(function(x){grab(x[0],x[1],FRESH).catch(function(){})})}
 function signOut(){ME=null;forget();store.set('arko_staff',null);login()}
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
@@ -389,7 +397,7 @@ function home(){var t=today();
   if(p)$('#hslip button').onclick=slipPin}
  fill(e.at?e.v:null);
  var page=$('#rec'),here=function(){return SCREEN==='home'&&$('#rec')===page&&mem('getStaffHome',t)===e};
- grab('getStaffHome',t).then(function(h){if(here())fill(h)}).catch(function(x){
+ grab('getStaffHome',t).then(still).then(function(h){if(here())fill(h)}).catch(function(x){
   if(ME===who&&/ไม่พบชื่อผู้ใช้/.test(x.message)){fail(x);return signOut()}
   if(here()){fail(x);if(!e.at)fill(null,true)}});
  warm()}
@@ -417,12 +425,12 @@ function money(){show('money','<div class="phone rise">'+BACK()+title('เงิ
   $('#owe').innerHTML='<div class="row"><h2 style="flex:1">บิลค้างของวันนี้</h2><b style="font-weight:600">'+(e.at?baht(sum(mine)):'…')+'</b></div><p class="muted">ลูกค้าที่ยังไม่จ่ายตอนสรุปยอด POS ไม่รวมในเงินที่รับ</p>'+mine.map(function(b){return '<div class="kv" style="padding:8px 0;border-top:1px solid #e3eadf;margin-top:6px"><span style="overflow-wrap:anywhere">'+esc(b.name)+(b.open?'':' (จ่ายแล้ว)')+'</span><span>'+baht(b.amount)+'</span></div>'}).join('')+'<div class="chips" style="margin-top:10px"><button type="button" class="press">+ บิลค้าง</button></div>';
   $('#owe .chips button').onclick=function(){billForm(DRAFT.date,owe)}}
  app.querySelectorAll('input[data-k]').forEach(function(i){i.oninput=function(){DRAFT[i.dataset.k]=raw(i);up()}});
- shop();owe();grab('getBills',null,FRESH).then(owe).catch(function(){});
+ shop();owe();grab('getBills',null,FRESH).then(still).then(owe).catch(function(){});
  $('#date').onchange=function(e){DRAFT.date=e.target.value||today();owe();pull()};$('#back').onclick=home;
  /* ดึงยอดที่บันทึกไว้ของวันนั้นมาให้แก้ โดยไม่ทับช่องที่พิมพ์เองแล้ว */
  function tip(){$('#tip').textContent=DRAFT.old?'ดึงยอดเดิมมาแล้ว แก้เฉพาะช่องที่ผิด':'กรอกตามใบสรุปยอด POS'}
  function pull(){var dr=DRAFT,date=dr.date,b=$('#save');if(dr.loaded===date){busy(b,false);return tip()}busy(b,true);$('#tip').textContent='กำลังดึงยอดของวันที่เลือก…';
-  Promise.all([grab('getDay',date,FRESH),grab('getStaffHome',today(),FRESH)]).then(function(a){var r=a[0],last=a[1].float;if(DRAFT!==dr||dr.date!==date)return;
+  Promise.all([grab('getDay',date,FRESH),grab('getStaffHome',today(),FRESH)]).then(still).then(function(a){var r=a[0],last=a[1].float;if(DRAFT!==dr||dr.date!==date)return;
    ['cash','transfer','gov','float','counted','note'].forEach(function(k){var v=r&&r[k]!==''&&(r[k]||k==='float'||k==='counted')?String(r[k]):'';if(k==='float'&&v===''&&last!=null)v=String(last);if(dr[k]===''||dr[k]===dr.auto[k])dr[k]=v;dr.auto[k]=v});
    var x=(r?r.expenses:[]).map(function(o){return {label:o.label,amount:String(o.amount)}}),now=JSON.stringify(dr.expenses);if(now==='[]'||now===dr.auto.expenses)dr.expenses=x;dr.auto.expenses=JSON.stringify(x);
    dr.loaded=date;dr.old=!!r;if(!here())return;
@@ -462,7 +470,7 @@ function billPage(){var e=mem('getBills'),t=today();show('bills','<div class="ph
   on('pay',function(b){payBillForm(b,draw)});
   on('off',function(b){ask('ลบบิล '+b.name+' '+baht(b.amount)+' บาท','ใช้เมื่อจดผิดเท่านั้น ถ้าลูกค้าจ่ายแล้วให้กด รับเงินแล้ว เจ้าของร้านจะเห็นว่าลบ','ลบบิลนี้',function(){undo(b,'open','ลบบิลแล้ว')})});
   on('undo',function(b){ask('เปลี่ยน '+b.name+' กลับเป็นค้าง','ใช้เมื่อกดรับเงินผิดบิล','กลับเป็นค้าง',function(){undo(b,'paid','กลับเป็นบิลค้างแล้ว')})})}
- function load(){draw();grab('getBills').then(draw).catch(function(x){if($('#blist')===box){fail(x);if(!mem('getBills').at)home()}})}
+ function load(){draw();grab('getBills').then(still).then(draw).catch(function(x){if($('#blist')===box){fail(x);if(!mem('getBills').at)home()}})}
  load()}
 
 /* ---------- นับแก้ว ---------- */
@@ -479,7 +487,7 @@ function cups(date){date=date||today();
     if(c.have!==''){if(l<0)msg='ใช้ไปมากกว่าที่มี ตรวจตัวเลขอีกครั้ง';else if(c.counted!==''&&Number(c.counted)!==l){var d=Number(c.counted)-l;msg=(d<0?'แก้วหายไป ':'แก้วเกินมา ')+fmt(Math.abs(d))+' ใบ ลองนับอีกครั้งนะ'}}
     if(msg&&w.hidden){w.classList.remove('shake');void w.offsetWidth;w.classList.add('shake')}w.hidden=!msg;w.textContent=msg})}
   [].forEach.call(cards,function(el,i){el.querySelectorAll('[data-c]').forEach(function(x){x.oninput=function(){L[i][x.dataset.c]=x.value;up()}})});up()}
- grab('getCups',date,FRESH).then(function(l){if($('#cl')!==box)return;L=JSON.parse(JSON.stringify(l));draw()}).catch(function(e){if($('#cl')===box){fail(e);home()}});
+ grab('getCups',date,FRESH).then(still).then(function(l){if($('#cl')!==box)return;L=JSON.parse(JSON.stringify(l));draw()}).catch(function(e){if($('#cl')===box){fail(e);home()}});
  function send(b,rep){busy(b,true);run('saveCups',ME,date,L,rep).then(function(r){if(r.duplicate){busy(b,false);return ask(thDate(date)+' นับแก้วแล้ว','มีคนบันทึกไปก่อนหน้านี้ ต้องการแทนที่ไหม','แทนที่',function(){send(b,true)})}
    forget();toast('แจ้งเจ้าของร้านแล้ว','บันทึกแก้วเรียบร้อย');done('ส่งจำนวนแก้วให้เจ้าของร้านแล้ว','เหลือ '+fmt(r.left)+' ใบ'+(r.lost>0?' · หาย '+fmt(r.lost)+' ใบ':''))}).catch(function(e){forget();busy(b,false);fail(e)})}
  $('#save').onclick=function(){var bad=cupBad(L);if(bad)return toast('ตรวจตัวเลขแก้ว',bad,true);send(this,L.some(function(c){return c.saved}))}}
@@ -496,7 +504,7 @@ function buy(){show('buy','<div class="phone rise">'+BACK()+title('ต้อง�
   $('#list').innerHTML=DRAFT.items.map(function(it){return '<div class="card" style="padding:14px 16px"><div class="row"><b style="flex:1;font-weight:600">'+esc(it.name)+'</b><button type="button" class="muted del" style="min-height:36px">ลบ</button></div><div class="row" style="margin-top:6px"><input class="qty" style="flex:1;font-size:16px" placeholder="จำนวน เช่น 5 แถว" maxlength="40" aria-label="จำนวน '+esc(it.name)+'" value="'+esc(it.qty)+'"><button type="button" class="tag press '+(it.urgent?'on':'')+'" aria-pressed="'+it.urgent+'">ด่วน</button></div></div>'}).join('');
   [].forEach.call($('#list').children,function(c,i){$('.del',c).onclick=function(){DRAFT.items.splice(i,1);draw()};$('input',c).oninput=function(e){DRAFT.items[i].qty=e.target.value};$('.tag',c).onclick=function(){DRAFT.items[i].urgent=!DRAFT.items[i].urgent;this.classList.toggle('on');this.setAttribute('aria-pressed',DRAFT.items[i].urgent)}})}
  draw();
- var box=$('#chips');grab('getStock',null,FRESH).then(function(){if($('#chips')===box)chips()}).catch(function(){});
+ var box=$('#chips');grab('getStock',null,FRESH).then(still).then(function(){if($('#chips')===box)chips()}).catch(function(){});
  function addOwn(){var v=$('#own').value.trim();if(!v)return;if(at(v)<0)DRAFT.items.push({name:v,qty:'',urgent:false});$('#own').value='';draw()}
  $('#add').onclick=addOwn;$('#own').oninput=chips;$('#own').onkeydown=function(e){if(e.key==='Enter'){e.preventDefault();addOwn()}};
  $('#back').onclick=home;
@@ -539,7 +547,7 @@ function stock(){var e=mem('getStock'),list=e.at?e.v:null,E={}; /* E[ชื่�
  $('#save').onclick=function(){var b=this,l=edited().map(function(n){return {name:n,in:E[n].in,qty:E[n].qty}});if(!l.length)return toast('ยังไม่ได้กรอก','ใส่จำนวนอย่างน้อย 1 รายการ',true);
   busy(b,true);run('saveStock',ME,l).then(function(r){forget();toast('แจ้งเจ้าของร้านแล้ว','อัปเดตสต๊อก '+r.saved+' รายการ',r.low>0);done('บันทึกสต๊อกแล้ว',r.saved+' รายการ'+(r.low?' · ใกล้หมด '+r.low+' รายการ':''));warm()}).catch(function(x){forget();busy(b,false);fail(x)})};
  draw();
- grab('getStock').then(function(l){if(!here())return;list=l;if(!edited().length&&!box.contains(document.activeElement))draw()}).catch(function(x){if(!here())return;fail(x);if(!list)home()})}
+ grab('getStock').then(still).then(function(l){if(!here())return;var same=list&&JSON.stringify(list)===JSON.stringify(l);list=l;if(!same&&!edited().length&&!box.contains(document.activeElement))draw()}).catch(function(x){if(!here())return;fail(x);if(!list)home()})}
 /* เจ้าของเพิ่มหรือแก้รายการสต๊อก อยู่ใน layer จึงไม่หายตอนหน้าเจ้าของอัปเดตทุก 30 วินาที */
 function stockForm(s){var cats=DASH.cats||[],f=function(id,label,ph,v,num){return '<label class="mini">'+label+'<input class="qty" id="'+id+'" placeholder="'+ph+'" value="'+esc(v)+'" '+(num?'type="number" inputmode="decimal" min="0"':'maxlength="'+(id==='sname'?60:20)+'"')+'></label>'};
  var w=popup(s?s.name:'เพิ่มรายการสต๊อก',(s?'':f('sname','ชื่อรายการ','เช่น วุ้นมะพร้าว',''))+'<div class="g2">'+f('sunit','หน่วย','เช่น ถุง',s?s.unit:'')+f('smin','เตือนเมื่อเหลือ','เช่น 3',s?s.min:'',1)+'</div>'+(s?'':f('sqty','จำนวนที่มีตอนนี้ (ไม่ใส่ก็ได้)','ให้พนักงานนับทีหลัง','',1))+'<label class="mini">หมวด<select id="scat" style="width:100%;font-size:16px">'+cats.map(function(c){return '<option'+(c===(s?s.cat:cats[cats.length-1])?' selected':'')+'>'+esc(c)+'</option>'}).join('')+'</select></label><label class="row" style="min-height:44px;text-align:left"><input type="checkbox" id="sday" style="width:22px;height:22px;accent-color:var(--g)"'+(s&&s.daily?' checked':'')+'>พนักงานต้องนับทุกวัน</label>'+(s?'':'<p class="muted" style="font-size:12px">ถ้าเป็นขนาดแก้ว ให้ขึ้นต้นชื่อด้วยคำว่า แก้ว</p>'),s?'บันทึก':'เพิ่มในสต๊อก','ยกเลิก'),v=function(id){return $('#'+id,w).value.trim()};
@@ -658,7 +666,7 @@ function openOwner(){MONTH=today().slice(0,7);TAB='home';SEEN={};UNREAD=0;DASH=n
  load(true);POLL=setInterval(function(){if(!document.hidden)load(false)},30000)}
 function load(first){if(!OWNER)return;var month=MONTH;
  var early=EARLY;EARLY=null;
- return (early&&early.token===OWNER.token&&early.month===month?early.wait:run('getDashboard',OWNER.token,month)).then(function(d){if(!OWNER||month!==MONTH)return;
+ return (early&&early.token===OWNER.token&&early.month===month?early.wait:run('getDashboard',OWNER.token,month)).then(still).then(function(d){if(!OWNER||month!==MONTH)return;
   var fresh=d.events.filter(function(e){return !SEEN[e.id]}),had=!!DASH,changed=!had||JSON.stringify(DASH)!==JSON.stringify(d);
   d.events.forEach(function(e){SEEN[e.id]=1});DASH=d;
   if(had&&fresh.length){UNREAD+=fresh.filter(function(e){return e.type!=='pay'}).length;changed=true}
